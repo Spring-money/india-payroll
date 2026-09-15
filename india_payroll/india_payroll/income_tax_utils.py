@@ -1,5 +1,6 @@
 from frappe.utils import flt
-from hrms.payroll.doctype.income_tax_slab.income_tax_slab import calculate_base_tax_from_tax_slabs
+
+from india_payroll.compat import calculate_base_tax_from_tax_slabs
 
 
 def apply_surcharge_with_marginal_relief(

@@ -12,15 +12,8 @@ app_license = "gpl-3.0"
 
 required_apps = ["frappe/hrms"]
 
-# India Payroll is a companion app for Frappe HR, so it doesn't take its own apps-screen icon.
-# Instead it pins its workspace into HRMS's workspace dock (rail). Who sees it is controlled by
-# the workspace's own Roles table.
-add_to_workspace_dock = [
-	{
-		"app": "hrms",
-		"workspace": "India Payroll",
-	}
-]
+# v15 backport: `add_to_workspace_dock` is a v16-only hook. On v15 the "India Payroll"
+# workspace shows in the desk sidebar; visibility is controlled by the workspace's Roles table.
 
 # Each item in the list will be shown as an app in the apps page
 # add_to_apps_screen = [
@@ -184,10 +177,9 @@ scheduler_events = {
 
 # Payroll Hooks
 # -------------
-# Called during salary slip creation to apply additional deductions (e.g. professional tax)
-# override_doctype_class = {
-# 	"Salary Slip": "india_payroll.india_payroll.professional_tax.ProfessionalTaxMixin"
-# }
+# v15 backport: hrms v15 has no apply_regional_deductions call in Salary Slip, so this
+# override restores the v16 call site for the regional override below.
+override_doctype_class = {"Salary Slip": "india_payroll.overrides.salary_slip.IndiaPayrollSalarySlip"}
 
 # Statutory salary-slip deductions (Professional Tax, ESI, LWF, EPF) are injected
 # via the `apply_regional_deductions` regional override below — invoked inside the

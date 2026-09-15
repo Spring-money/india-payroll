@@ -645,6 +645,12 @@ def create_professional_tax_component():
 	doc.insert(ignore_permissions=True)
 
 
+def is_supported_component_type(component_type):
+	"""v15 backport: Frappe HR v15 has no "Employer Contribution" Salary Component type."""
+	options = frappe.get_meta("Salary Component").get_field("type").options or ""
+	return component_type in options.split("\n")
+
+
 def create_esi_components():
 	"""
 	Create the two Employee State Insurance salary components.
@@ -677,6 +683,8 @@ def create_esi_components():
 
 	for component in components:
 		if frappe.db.exists("Salary Component", component["salary_component"]):
+			continue
+		if not is_supported_component_type(component["type"]):
 			continue
 
 		doc = frappe.new_doc("Salary Component")
@@ -772,6 +780,8 @@ def create_epf_components():
 	for data in components:
 		if frappe.db.exists("Salary Component", data["salary_component"]):
 			continue
+		if not is_supported_component_type(data["type"]):
+			continue
 		doc = frappe.new_doc("Salary Component")
 		doc.update(data)
 		doc.insert(ignore_permissions=True)
@@ -792,8 +802,10 @@ def create_income_tax_slabs():
 
 		for row in data["slabs"]:
 			doc.append("slabs", row)
-		for row in data["surcharge_slabs"]:
-			doc.append("surcharge_slabs", row)
+		# v15 backport: Income Tax Slab has no `surcharge_slabs` table on Frappe HR v15
+		if doc.meta.has_field("surcharge_slabs"):
+			for row in data["surcharge_slabs"]:
+				doc.append("surcharge_slabs", row)
 		for row in data["other_taxes_and_charges"]:
 			doc.append("other_taxes_and_charges", row)
 
