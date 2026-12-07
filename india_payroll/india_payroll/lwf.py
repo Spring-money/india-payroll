@@ -55,7 +55,7 @@ def apply_lwf(doc, method=None) -> None:
 	if not doc.salary_structure:
 		return
 
-	if not frappe.db.exists("Salary Component", LWF_SALARY_COMPONENT):
+	if not frappe.db.exists("Salary Component", LWF_SALARY_COMPONENT, cache=True):
 		frappe.msgprint(
 			frappe._(
 				"Salary Component <b>{0}</b> not found. "

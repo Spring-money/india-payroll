@@ -21,7 +21,7 @@ from india_payroll.india_payroll.epf import (
 	_epfo_round,
 	is_pf_wage_component,
 )
-from india_payroll.india_payroll.utils import get_effective_ssa_values
+from india_payroll.india_payroll.utils import get_effective_ssa_map
 
 _MONTHS = {
 	"January": 1,
@@ -148,6 +148,9 @@ def get_columns():
 
 def get_data(filters):
 	date_range = _get_date_range(filters)
+	# Without a period the report would read every slip ever submitted.
+	if not date_range:
+		frappe.throw(_("Select a Year and a Month or Contribution Period."))
 
 	applicable_companies = get_applicable_companies("epf")
 
@@ -178,9 +181,8 @@ def get_data(filters):
 
 	if filters.get("company"):
 		query = query.where(SS.company == filters["company"])
-	if date_range:
-		query = query.where(SS.start_date >= date_range["from_date"])
-		query = query.where(SS.start_date <= date_range["to_date"])
+	query = query.where(SS.start_date >= date_range["from_date"])
+	query = query.where(SS.start_date <= date_range["to_date"])
 
 	for f in ("uan_number", "pf_name"):
 		if frappe.db.has_column("Employee", f):
@@ -192,14 +194,9 @@ def get_data(filters):
 
 	# EPF opt-in and the actual-wage rule live on the Salary Structure Assignment.
 	# Resolve the assignment effective for each slip's period.
+	ssa_for = get_effective_ssa_map(slips, ["epf_applicable", "contribute_on_actual_pf_wage"])
 	for s in slips:
-		ssa = get_effective_ssa_values(
-			s.employee,
-			s.company,
-			s.salary_structure,
-			s.start_date,
-			["epf_applicable", "contribute_on_actual_pf_wage"],
-		)
+		ssa = ssa_for(s)
 		s["epf_applicable"] = ssa.get("epf_applicable")
 		s["contribute_on_actual_pf_wage"] = ssa.get("contribute_on_actual_pf_wage")
 

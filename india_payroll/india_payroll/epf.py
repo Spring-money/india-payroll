@@ -138,7 +138,7 @@ def apply_epf(doc, method=None) -> None:
 def _required_components_exist() -> bool:
 	"""Both employee-side EPF salary components must exist before we inject rows."""
 	for name in EPF_EMPLOYEE_COMPONENTS:
-		if not frappe.db.exists("Salary Component", name):
+		if not frappe.db.exists("Salary Component", name, cache=True):
 			return False
 	return True
 
