@@ -852,7 +852,7 @@ class TestSheetJsonWorkbook(FrappeTestCase):
 		)
 		with (
 			patch.object(sheet_json, "get_challan_rows", return_value=[challan]),
-			patch.object(sheet_json.frappe.db, "get_value", return_value=("12345", "1234567")),
+			patch.object(sheet_json, "_challan_keys", return_value={"TDS-CH-0001": ("12345", "1234567")}),
 			patch.object(sheet_json, "_salary_annexure", return_value=[]),
 			patch.object(sheet_json, "previously_utilised", return_value=0.0),
 		):
@@ -881,7 +881,7 @@ class TestSheetJsonWorkbook(FrappeTestCase):
 		)
 		with (
 			patch.object(sheet_json, "get_challan_rows", return_value=[challan]),
-			patch.object(sheet_json.frappe.db, "get_value", return_value=("12345", "1234567")),
+			patch.object(sheet_json, "_challan_keys", return_value={"TDS-CH-0001": ("12345", "1234567")}),
 			patch.object(sheet_json, "_salary_annexure", return_value=annexure),
 			patch.object(sheet_json, "previously_utilised", return_value=0.0),
 		):
@@ -924,7 +924,7 @@ class TestSheetJsonWorkbook(FrappeTestCase):
 	def test_complete_profile_reports_nothing_missing(self):
 		with (
 			patch.object(sheet_json, "get_challan_rows", return_value=[]),
-			patch.object(sheet_json.frappe.db, "get_value", return_value=(None, None)),
+			patch.object(sheet_json, "_challan_keys", return_value={}),
 			patch.object(sheet_json, "_salary_annexure", return_value=[]),
 		):
 			for workbook in ("form138_workbook", "form24q_workbook"):
@@ -937,7 +937,7 @@ class TestSheetJsonWorkbook(FrappeTestCase):
 		doc.pan = None
 		with (
 			patch.object(sheet_json, "get_challan_rows", return_value=[]),
-			patch.object(sheet_json.frappe.db, "get_value", return_value=(None, None)),
+			patch.object(sheet_json, "_challan_keys", return_value={}),
 			patch.object(sheet_json, "_salary_annexure", return_value=[]),
 		):
 			missing = sheet_json.missing_payer_fields(doc, "form138_workbook")
@@ -948,7 +948,7 @@ class TestSheetJsonWorkbook(FrappeTestCase):
 		doc.deductor_type_code = None
 		with (
 			patch.object(sheet_json, "get_challan_rows", return_value=[]),
-			patch.object(sheet_json.frappe.db, "get_value", return_value=(None, None)),
+			patch.object(sheet_json, "_challan_keys", return_value={}),
 			patch.object(sheet_json, "_salary_annexure", return_value=[]),
 		):
 			self.assertTrue(
@@ -1022,7 +1022,7 @@ class TestSheetJsonWorkbook(FrappeTestCase):
 		)
 		with (
 			patch.object(sheet_json, "get_challan_rows", return_value=challans or [challan]),
-			patch.object(sheet_json.frappe.db, "get_value", return_value=("12345", "1234567")),
+			patch.object(sheet_json, "_challan_keys", return_value={"TDS-CH-0001": ("12345", "1234567")}),
 			patch.object(sheet_json, "previously_utilised", return_value=earlier),
 		):
 			return sheet_json.challan_payment_mismatches(doc, workbook)
@@ -1110,7 +1110,7 @@ class TestSheetJsonWorkbook(FrappeTestCase):
 		)
 		with (
 			patch.object(sheet_json, "get_challan_rows", return_value=[challan]),
-			patch.object(sheet_json.frappe.db, "get_value", return_value=("12345", "1234567")),
+			patch.object(sheet_json, "_challan_keys", return_value={"TDS-CH-0001": ("12345", "1234567")}),
 			patch.object(sheet_json, "_salary_annexure", return_value=[]),
 			patch.object(sheet_json, "previously_utilised", return_value=0.0),
 		):
@@ -1126,7 +1126,7 @@ class TestSheetJsonWorkbook(FrappeTestCase):
 		doc.deductees[0].challan = None
 		with (
 			patch.object(sheet_json, "get_challan_rows", return_value=[]),
-			patch.object(sheet_json.frappe.db, "get_value", return_value=(None, None)),
+			patch.object(sheet_json, "_challan_keys", return_value={}),
 		):
 			problems = sheet_json.challan_payment_mismatches(doc, "form138_workbook")
 		self.assertTrue(any("not linked to any challan" in p for p in problems), problems)
