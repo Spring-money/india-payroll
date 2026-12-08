@@ -212,7 +212,7 @@ def apply_professional_tax(doc, method=None) -> None:
 	if not employment_state or employment_state not in STATE_PT_CONFIG:
 		return
 
-	if not frappe.db.exists("Salary Component", PT_SALARY_COMPONENT):
+	if not frappe.db.exists("Salary Component", PT_SALARY_COMPONENT, cache=True):
 		frappe.msgprint(
 			frappe._(
 				"Salary Component <b>{0}</b> not found. "

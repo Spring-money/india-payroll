@@ -390,7 +390,7 @@ class TestEPF(HRMSTestSuite):
 		self.assertLess(paid_wage, flt(earning.default_amount), "LOP did not reduce the paid wage")
 		self.assertLess(paid_wage, EPF_WAGE_CEILING, "paid wage must fall below the ceiling")
 
-		rows = execute(frappe._dict({"company": "_Test Company", "from_year": 2026, "month": "June"}))[1]
+		rows = execute(frappe._dict({"company": "_Test Company", "year": 2026, "month": "June"}))[1]
 		row = next(r for r in rows if r["employee"] == employee)
 
 		slip_epf = self._amount(slip, "deductions", EPF_EMPLOYEE_COMPONENT)

@@ -75,7 +75,7 @@ def apply_esi(doc, method=None) -> None:
 def _employee_component_exists() -> bool:
 	"""Only the employee component gates the deduction. The employer component is
 	written elsewhere, so a missing one must not stop the employee's share."""
-	if frappe.db.exists("Salary Component", ESI_EMPLOYEE_COMPONENT):
+	if frappe.db.exists("Salary Component", ESI_EMPLOYEE_COMPONENT, cache=True):
 		return True
 
 	frappe.msgprint(

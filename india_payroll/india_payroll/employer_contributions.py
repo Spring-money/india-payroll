@@ -56,5 +56,5 @@ def set_slip_employer_contributions(doc) -> None:
 		doc.employer_contributions = [
 			row for row in doc.employer_contributions if row.salary_component != component
 		]
-		if flt(amount) > 0 and frappe.db.exists("Salary Component", component):
+		if flt(amount) > 0 and frappe.db.exists("Salary Component", component, cache=True):
 			doc.append("employer_contributions", {"salary_component": component, "amount": amount})
