@@ -318,16 +318,18 @@ class SandboxTDSClient:
 			error = {"exception": str(e)}
 			raise SandboxAPIError(_("Could not reach the Sandbox API: {0}").format(str(e)))
 		finally:
-			self._log_request(
-				url=url,
-				method=method,
-				request_headers=headers,
-				request_body=json_body or params,
-				output=output,
-				error=error,
-				reference_doctype=reference_doctype,
-				reference_name=reference_name,
-			)
+			# A poll of a still-running job says nothing new and recurs every few minutes.
+			if error or not _is_pending_poll(method, params, output):
+				self._log_request(
+					url=url,
+					method=method,
+					request_headers=headers,
+					request_body=json_body or params,
+					output=output,
+					error=error,
+					reference_doctype=reference_doctype,
+					reference_name=reference_name,
+				)
 
 	@staticmethod
 	def _is_error_body(output: object) -> bool:
@@ -513,6 +515,14 @@ class SandboxTDSClient:
 			if isinstance(key, str) and key.lower() in SENSITIVE_KEYS and value:
 				secrets.add(value)
 		return {s for s in secrets if s}
+
+
+def _is_pending_poll(method: str, params: dict | None, output: object) -> bool:
+	from india_payroll.india_payroll.tds.filing import PENDING_STATUSES, _data
+
+	if method != "GET" or not (params or {}).get("job_id"):
+		return False
+	return str(_data(output).get("status") or "").lower() in PENDING_STATUSES
 
 
 def _pretty(value: object, secrets: set | None = None) -> str | None:

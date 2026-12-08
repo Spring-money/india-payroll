@@ -201,11 +201,22 @@ def _challans(doc) -> list:
 	return get_challan_rows(doc.company, doc.financial_year, doc.quarter)
 
 
-def _challan_keys(row) -> tuple:
-	"""(serial, bsr) for the deduction's challan — the join key into the challan sheet."""
-	if not row.challan:
-		return None, None
-	return frappe.db.get_value("TDS Challan", row.challan, ["challan_serial_no", "bsr_code"])
+def _challan_keys(doc) -> dict:
+	"""challan name -> (serial, bsr), the join key into the challan sheet, in one query.
+
+	Rows may point at a challan outside this quarter, so the period's challans are not enough.
+	"""
+	names = list({row.challan for row in doc.deductees if row.challan})
+	if not names:
+		return {}
+	return {
+		c.name: (c.challan_serial_no, c.bsr_code)
+		for c in frappe.get_all(
+			"TDS Challan",
+			filters={"name": ["in", names]},
+			fields=["name", "challan_serial_no", "bsr_code"],
+		)
+	}
 
 
 def _payment_tax(row) -> float:
@@ -252,8 +263,9 @@ def previously_utilised(challan: str, current_return: str | None = None) -> floa
 def _allocations(doc) -> dict:
 	"""(serial, bsr) -> tax allocated to that challan by the payment rows."""
 	allocated = {}
+	keys = _challan_keys(doc)
 	for row in doc.deductees:
-		key = _challan_keys(row)
+		key = keys.get(row.challan, (None, None))
 		entry = allocated.setdefault(key, {"deducted": 0.0, "deposited": 0.0, "rows": 0})
 		entry["deducted"] += _payment_tax(row)
 		entry["deposited"] += _deposited(row)
@@ -453,8 +465,9 @@ def _challan_table_24q(doc) -> dict:
 
 def _payment_table_24q(doc, payees: dict) -> dict:
 	rows = []
+	keys = _challan_keys(doc)
 	for row in doc.deductees:
-		serial, bsr = _challan_keys(row)
+		serial, bsr = keys.get(row.challan, (None, None))
 		rows.append(
 			[
 				payees[_payee_key(row)],
@@ -655,8 +668,9 @@ def _challan_table_138(doc) -> dict:
 
 def _payment_table_138(doc, payees: dict) -> dict:
 	rows = []
+	keys = _challan_keys(doc)
 	for row in doc.deductees:
-		serial, bsr = _challan_keys(row)
+		serial, bsr = keys.get(row.challan, (None, None))
 		rows.append(
 			[
 				payees[_payee_key(row)],
@@ -707,24 +721,37 @@ def _salary_annexure(doc) -> list[dict]:
 		"Fiscal Year", doc.financial_year, ["year_start_date", "year_end_date"]
 	)
 
-	for employee in employees:
-		latest = frappe.get_all(
-			"Salary Slip",
-			filters={
-				"employee": employee,
-				"company": doc.company,
-				"docstatus": 1,
-				"start_date": [">=", fy_start],
-				"end_date": ["<=", fy_end],
-			},
-			fields=["employee_name", "annual_taxable_amount", "total_income_tax", "gross_year_to_date"],
-			order_by="end_date desc",
-			limit=1,
+	latest = {}
+	for slip in frappe.get_all(
+		"Salary Slip",
+		filters={
+			"employee": ["in", employees],
+			"company": doc.company,
+			"docstatus": 1,
+			"start_date": [">=", fy_start],
+			"end_date": ["<=", fy_end],
+		},
+		fields=[
+			"employee",
+			"employee_name",
+			"annual_taxable_amount",
+			"total_income_tax",
+			"gross_year_to_date",
+		],
+		order_by="end_date desc",
+	):
+		latest.setdefault(slip.employee, slip)
+	pans = dict(
+		frappe.get_all(
+			"Employee", filters={"name": ["in", employees]}, fields=["name", "pan_number"], as_list=True
 		)
-		if not latest:
+	)
+
+	for employee in employees:
+		slip = latest.get(employee)
+		if not slip:
 			continue
-		slip = latest[0]
-		pan = frappe.db.get_value("Employee", employee, "pan_number")
+		pan = pans.get(employee)
 		annexure.append(
 			{
 				"employee": employee,
