@@ -150,11 +150,9 @@ frappe.ui.form.on("TDS Return", {
 				frappe.call({
 					method: "india_payroll.india_payroll.tds.form16.create_forms_for_return",
 					args: { return_name: frm.doc.name },
-					freeze: true,
-					freeze_message: __("Creating Form 16 records..."),
-					callback: (r) => {
+					callback: () => {
 						frappe.show_alert({
-							message: __("Created {0} Form 16 record(s).", [r.message]),
+							message: __("Form 16 records are being created in the background."),
 							indicator: "green",
 						});
 					},

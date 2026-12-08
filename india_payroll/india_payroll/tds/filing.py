@@ -141,6 +141,9 @@ def enqueue_step(docname: str, step: str) -> str | None:
 		queue="long",
 		timeout=900,
 		enqueue_after_commit=True,
+		# one filing job per return at a time: a double click must not submit twice to Sandbox
+		job_id=f"tds-return-{docname}",
+		deduplicate=True,
 		docname=docname,
 		step=step,
 	)
@@ -503,8 +506,8 @@ def poll_return(docname: str) -> None:
 		doc.save(ignore_permissions=True)
 		return
 
-	_update_action(doc, job["row"], status or "polled")
-	doc.save(ignore_permissions=True)
+	# Only the log row changes; saving the whole return would rewrite every deductee row.
+	frappe.db.set_value("TDS Return Action", job["row"], "status", status or "polled")
 
 
 def _job_age_seconds(doc, row_name: str) -> float | None:

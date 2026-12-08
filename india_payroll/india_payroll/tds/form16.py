@@ -8,10 +8,11 @@ request that is polled to completion.
 
 import frappe
 from frappe import _
-from frappe.utils import flt
+from frappe.utils import add_to_date, flt, now_datetime
 
 from india_payroll.india_payroll.tds.filing import (
 	FAILURE_STATUSES,
+	MAX_JOB_AGE_MINUTES,
 	SUCCESS_STATUSES,
 	_attach,
 	_data,
@@ -36,18 +37,43 @@ def endpoint(part: str) -> str:
 
 # ----------------------------------------------------------- bulk creation
 @frappe.whitelist()
-def create_forms_for_return(return_name: str) -> int:
+def create_forms_for_return(return_name: str) -> None:
 	"""Create a Form 16 record for each employee in a filed Q4 TDS Return."""
 	ret = frappe.get_doc("TDS Return", return_name)
 	ret.check_permission("write")
 	if ret.quarter != "Q4":
 		frappe.throw(_("Form 16 is generated from the Q4 return (which carries the annual annexure)."))
 
+	frappe.enqueue(
+		_create_forms,
+		queue="long",
+		enqueue_after_commit=True,
+		job_id=f"form16-create-{return_name}",
+		deduplicate=True,
+		return_name=return_name,
+	)
+
+
+def _create_forms(return_name: str) -> int:
 	from india_payroll.india_payroll.tds.sheet_json import _salary_annexure
 
+	ret = frappe.get_doc("TDS Return", return_name)
+	annexure = _salary_annexure(ret)
+	if not annexure:
+		return 0
+	existing = set(
+		frappe.get_all(
+			"Form 16",
+			filters={
+				"financial_year": ret.financial_year,
+				"employee": ["in", [row["employee"] for row in annexure]],
+			},
+			pluck="employee",
+		)
+	)
 	created = 0
-	for row in _salary_annexure(ret):
-		if frappe.db.exists("Form 16", {"employee": row["employee"], "financial_year": ret.financial_year}):
+	for row in annexure:
+		if row["employee"] in existing:
 			continue
 		doc = frappe.get_doc(
 			{
@@ -70,7 +96,15 @@ def create_forms_for_return(return_name: str) -> int:
 
 # ------------------------------------------------------------------ enqueue
 def enqueue_part_b(docname: str) -> str | None:
-	job = frappe.enqueue(run_part_b, queue="long", timeout=600, enqueue_after_commit=True, docname=docname)
+	job = frappe.enqueue(
+		run_part_b,
+		queue="long",
+		timeout=600,
+		enqueue_after_commit=True,
+		job_id=f"form16-{docname}-b",
+		deduplicate=True,
+		docname=docname,
+	)
 	frappe.msgprint(_("Form 16 Part B generation started."), alert=True)
 	return job.id if job else None
 
@@ -82,7 +116,15 @@ def enqueue_part_a(docname: str) -> str | None:
 		and frappe.db.get_value("TDS Return", doc.tds_return, "filing_status") in ("Filed", "Accepted")
 	):
 		frappe.throw(_("Part A can only be requested after the linked Q4 return is filed."))
-	job = frappe.enqueue(run_part_a, queue="long", timeout=600, enqueue_after_commit=True, docname=docname)
+	job = frappe.enqueue(
+		run_part_a,
+		queue="long",
+		timeout=600,
+		enqueue_after_commit=True,
+		job_id=f"form16-{docname}-a",
+		deduplicate=True,
+		docname=docname,
+	)
 	frappe.msgprint(_("Form 16 Part A requested from TRACES."), alert=True)
 	return job.id if job else None
 
@@ -140,9 +182,18 @@ def _job_id(resp: dict, part: str) -> str:
 
 def poll_form16_jobs() -> None:
 	"""Scheduled: download Part A / Part B PDFs once Sandbox jobs complete."""
+	# A job that never finishes would be polled forever. `modified` is set when the job is
+	# requested and is left alone by polls that find it still running.
+	cutoff = add_to_date(now_datetime(), minutes=-MAX_JOB_AGE_MINUTES)
 	for part in ("a", "b"):
 		status_field = f"part_{part}_status"
 		job_field = f"part_{part}_job_id"
+		frappe.db.set_value(
+			"Form 16",
+			{status_field: "Requested", "modified": ["<", cutoff]},
+			status_field,
+			"Failed",
+		)
 		names = frappe.get_all(
 			"Form 16",
 			filters={status_field: "Requested", job_field: ["is", "set"]},
