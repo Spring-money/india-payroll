@@ -152,7 +152,7 @@ frappe.ui.form.on("TDS Return", {
 					args: { return_name: frm.doc.name },
 					callback: () => {
 						frappe.show_alert({
-							message: __("Form 16 records are being created in the background."),
+							message: __("Creating Form 16 records in the background. Progress and the final count will show here."),
 							indicator: "green",
 						});
 					},

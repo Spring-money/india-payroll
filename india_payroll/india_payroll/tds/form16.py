@@ -54,13 +54,13 @@ def create_forms_for_return(return_name: str) -> None:
 	)
 
 
-def _create_forms(return_name: str) -> int:
+def _create_forms(return_name: str) -> dict:
+	"""Background job: create the missing Form 16s, publishing "n of N" progress to the user who started it.
+	The final counts go to that user as a message and onto the return's timeline (readable after the page is closed)."""
 	from india_payroll.india_payroll.tds.sheet_json import _salary_annexure
 
 	ret = frappe.get_doc("TDS Return", return_name)
 	annexure = _salary_annexure(ret)
-	if not annexure:
-		return 0
 	existing = set(
 		frappe.get_all(
 			"Form 16",
@@ -70,28 +70,51 @@ def _create_forms(return_name: str) -> int:
 			},
 			pluck="employee",
 		)
+		if annexure
+		else []
 	)
-	created = 0
-	for row in annexure:
+	counts = {"created": 0, "skipped": 0, "failed": 0}
+	total = len(annexure)
+	for i, row in enumerate(annexure, 1):
 		if row["employee"] in existing:
-			continue
-		doc = frappe.get_doc(
-			{
-				"doctype": "Form 16",
-				"employee": row["employee"],
-				"pan": row["pan"],
-				"company": ret.company,
-				"tan": ret.tan,
-				"financial_year": ret.financial_year,
-				"tds_return": ret.name,
-				"gross_salary": flt(row["gross_salary"]),
-				"total_taxable_income": flt(row["taxable_income"]),
-				"total_tax_deducted": flt(row["total_tax"]),
-			}
+			counts["skipped"] += 1
+		else:
+			frappe.db.savepoint("form16_create")
+			try:
+				frappe.get_doc(
+					{
+						"doctype": "Form 16",
+						"employee": row["employee"],
+						"pan": row["pan"],
+						"company": ret.company,
+						"tan": ret.tan,
+						"financial_year": ret.financial_year,
+						"tds_return": ret.name,
+						"gross_salary": flt(row["gross_salary"]),
+						"total_taxable_income": flt(row["taxable_income"]),
+						"total_tax_deducted": flt(row["total_tax"]),
+					}
+				).insert()
+				counts["created"] += 1
+			except Exception:
+				# One bad row must not roll back the Form 16s already created.
+				frappe.db.rollback(save_point="form16_create")
+				frappe.log_error(title=f"Form 16 creation failed for {row['employee']} ({return_name})")
+				counts["failed"] += 1
+		frappe.publish_progress(
+			i * 100 / total,
+			title=_("Creating Form 16"),
+			description=_("{0} of {1} done: {2} created, {3} failed").format(
+				i, total, counts["created"], counts["failed"]
+			),
 		)
-		doc.insert()
-		created += 1
-	return created
+
+	summary = _("Form 16: {0} created, {1} skipped (already exist), {2} failed.").format(
+		counts["created"], counts["skipped"], counts["failed"]
+	)
+	ret.add_comment("Info", summary)
+	frappe.publish_realtime("msgprint", summary, after_commit=True)  # to the user who started the job
+	return counts
 
 
 # ------------------------------------------------------------------ enqueue
