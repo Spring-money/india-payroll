@@ -53,7 +53,13 @@ class TestForm16Jobs(HRMSTestSuite):
 
 	def test_create_forms_skips_employees_that_already_have_one(self):
 		self._form16(self.employees[0])
-		ret = frappe._dict(name=None, company="_Test Company", tan="ABCD12345E", financial_year=self.fy)
+		ret = frappe._dict(
+			name=None,
+			company="_Test Company",
+			tan="ABCD12345E",
+			financial_year=self.fy,
+			add_comment=MagicMock(),
+		)
 		annexure = [
 			{"employee": e, "pan": "ABCPK1234E", "gross_salary": 1, "taxable_income": 1, "total_tax": 1}
 			for e in self.employees
@@ -69,7 +75,7 @@ class TestForm16Jobs(HRMSTestSuite):
 		):
 			created = form16._create_forms("TDS-RET-X")
 
-		self.assertEqual(created, 1)
+		self.assertEqual(created, {"created": 1, "skipped": 1, "failed": 0})
 		self.assertTrue(
 			frappe.db.exists("Form 16", {"employee": self.employees[1], "financial_year": self.fy})
 		)
